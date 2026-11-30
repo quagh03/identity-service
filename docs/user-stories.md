@@ -19,10 +19,10 @@ Những điểm này lệch với bản đề xuất API hoặc chưa có trong 
 
 | Việc | Quyết định |
 | --- | --- |
-| Envelope quản trị | Success: `{ "data", "correlationId", "timestamp" }`. Error: `{ "errors": [{ "code", "field", "message" }], "correlationId", "timestamp", "path" }`. Không thêm cờ `success`. Status HTTP là tín hiệu thành công hay thất bại. `correlationId` lấy từ `CorrelationContext`. |
-| OAuth2 / OIDC | Body đúng RFC. Không bọc `data`. Lỗi dạng `{ "error", "error_description" }`. |
-| Authorization Server tự động | Không bật `spring-boot-starter-security-oauth2-authorization-server`. Starter đó chiếm `/oauth2/*` và không dùng các bảng hiện có. Chỉ bật `spring-boot-starter-security`. Protocol endpoint tự viết. |
-| `{clientId}` trên URL | Là `oauth_clients.client_id` (chuỗi public, chữ thường), không phải UUID `id`. |
+| Envelope quản trị | Success trả thẳng payload. Error chỉ có `errors`. `X-Correlation-Id` nằm ở header. Chi tiết ở mục dưới. |
+| OAuth2 / OIDC | JSON protocol không dùng `ApiErrorResponse`. Lỗi JSON dùng `OAuthErrorResponse`. Chi tiết ở mục dưới. |
+| Authorization Server tự động | Đã gỡ khỏi `build.gradle`. Không thêm lại. Protocol endpoint tự viết. US-0.3 chỉ bật `spring-boot-starter-security`. |
+| `{clientId}` trên URL | Path là `oauth_clients.client_id` (chuỗi public). UUID `id` chỉ xuất hiện trong body. Chi tiết ở mục dưới. |
 | Xóa user | Gán `deleted_at` và `status = DISABLED`. Constraint cấm xóa mềm khi status khác `DISABLED`. Không `DELETE` vật lý. |
 | Xóa client | Gán `status = DISABLED` và `disabled_at`. Giữ `client_id`. Không xóa dòng. |
 | Secret và token một lần | Password, client secret, refresh token, authorization code, email token, reset token chỉ lưu digest. TOTP secret và private key chỉ lưu ciphertext. |
@@ -32,6 +32,79 @@ Những điểm này lệch với bản đề xuất API hoặc chưa có trong 
 | Multi-tenancy | Không có cột tenant. `context.tenantId` không được dùng để ra quyết định. |
 | Impersonation | Không có API riêng. Ủy quyền duy nhất là token exchange: `act.sub` là client đang đổi token. |
 | Login UI | Không làm trang HTML. Authorize redirect sang URL cấu hình, hoặc trả lỗi tương tác. Xem US-2.8. |
+
+### Envelope quản trị
+
+Success và error không dùng chung một vỏ.
+
+Success `200` và `201`: body là đúng resource hoặc trang kết quả. Login trả thẳng `{ "tokenType", "accessToken", "expiresIn", "refreshToken", "refreshExpiresIn" }`. Danh sách trả thẳng `{ "content", "page", "size", "totalElements", "totalPages" }`. Không bọc `data`. Không thêm `success`, `correlationId`, `timestamp`.
+
+`204`: không có body.
+
+Error của `/api/v1/**`: chỉ `ApiErrorResponse`.
+
+```json
+{
+  "errors": [
+    { "code": "USER_NOT_FOUND", "field": null, "message": "User does not exist" }
+  ]
+}
+```
+
+Validation có nhiều phần tử và có `field`. Lỗi nghiệp vụ có một phần tử, `field` là null. Không đưa `correlationId`, `timestamp`, `path` vào body.
+
+Mọi response, kể cả success, `204` và OAuth, đều có header `X-Correlation-Id`. `CorrelationFilter` đã gắn header này từ `CorrelationContext.HEADER`. Client và log dùng header đó để nối một request.
+
+### OAuth2 / OIDC
+
+Protocol endpoint không dùng `ApiErrorResponse` và không dùng `ErrorCode`.
+
+Lỗi trả JSON dùng `oauth.response.OAuthErrorResponse`. Body chỉ có hai field, `snake_case`:
+
+```json
+{
+  "error": "invalid_grant",
+  "error_description": "Authorization code is invalid"
+}
+```
+
+`error_description` bỏ khỏi JSON khi null. Mã và HTTP status nằm ở `OAuthErrorCode`:
+
+| `error` | HTTP | Khi nào |
+| --- | --- | --- |
+| `invalid_request` | 400 | Thiếu field, PKCE sai chỗ, state thiếu, hai cách gửi client lệch nhau |
+| `invalid_client` | 401 | Client không xác thực được, hoặc client disabled |
+| `invalid_grant` | 400 | Code, refresh token, hoặc subject token không dùng được |
+| `unauthorized_client` | 400 | Client không có grant này |
+| `unsupported_grant_type` | 400 | `grant_type` lạ |
+| `unsupported_response_type` | 400 | `response_type` khác `code`, khi không redirect được |
+| `invalid_scope` | 400 | Scope không thuộc client hoặc không phải tập con của token cũ |
+| `access_denied` | 403 | User từ chối consent, khi không redirect được |
+| `invalid_token` | 401 | UserInfo nhận token không dùng được |
+| `invalid_target` | 400 | Token exchange xin audience chưa đăng ký |
+
+Gọi `OAuthErrorResponse.respond(code, description)` để status và body đi cùng nhau. Không trả `invalid_client` với HTTP 400.
+
+Ba chỗ không dùng body này:
+
+- Authorize khi `redirect_uri` đã khớp: `302` và đưa cùng mã `error` lên query của redirect URI, kèm `state`. Không trả JSON.
+- Revoke theo RFC 7009: token không tồn tại vẫn `200` và body rỗng.
+- Introspect khi token xấu: `200` và `{ "active": false }`. `401` chỉ khi chính client gọi introspect không xác thực được.
+
+Success của từng endpoint là JSON phẳng của chính endpoint đó (`access_token`, discovery, userinfo, JWKS). Không có lớp bọc chung, vì mỗi RFC một dạng body. Chỉ lỗi JSON là dùng chung một type.
+
+### `{clientId}` trên URL
+
+`oauth_clients` có hai mã:
+
+- `id`: UUID, khóa chính, dùng cho foreign key.
+- `client_id`: chuỗi public, unique, chữ thường. Client OAuth gửi giá trị này trong `client_id=ecommerce-web`.
+
+Mọi path quản trị dùng chuỗi public: `/api/v1/clients/{clientId}`, kể cả `/scopes`, `/redirect-uris`, `/audiences`, `/rotate-secret`. `{clientId}` ở đây là `ecommerce-web`, không phải UUID.
+
+`GET /api/v1/clients/ecommerce-web` tìm theo cột `client_id`. Không thấy thì `404 CLIENT_NOT_FOUND`, kể cả khi chuỗi đó tình cờ là UUID `id` của một dòng khác.
+
+Response vẫn có cả hai field: `id` và `clientId`. Service sau khi tìm được client thì dùng UUID cho các bảng con. Người gọi API không cần biết UUID để gọi tiếp.
 
 ### Mã lỗi quản trị
 
@@ -67,7 +140,7 @@ Giữ các mã đã có. Bổ sung khi tới story cần chúng.
 | `RESOURCE_NOT_FOUND` | 404 |
 | `INTERNAL_SERVER_ERROR` | 500 |
 
-OAuth dùng `invalid_request`, `invalid_client`, `invalid_grant`, `unauthorized_client`, `unsupported_grant_type`, `invalid_scope`, `access_denied`. Không map các mã này sang `ErrorCode`.
+OAuth không dùng bảng trên. Lỗi JSON dùng `OAuthErrorCode` và `OAuthErrorResponse`.
 
 ### Ma trận caller
 
@@ -127,25 +200,25 @@ Làm hết milestone này trước register/login. Chưa có endpoint nghiệp v
 ### US-0.2 Envelope, validation, exception handler
 
 **Là** client management API  
-**Tôi muốn** mọi lỗi và mọi success cùng một dạng  
-**Để** không xử lý từng controller một kiểu
+**Tôi muốn** nhận đúng resource khi thành công, và chỉ nhận danh sách lỗi khi thất bại  
+**Để** không phải bóc một lớp bọc chung
 
-**Package:** `common`. `GlobalExceptionHandler` đang trống.
+**Package:** `common`. `GlobalExceptionHandler` đang trống. `ApiErrorResponse` chỉ còn `errors`.
 
 **Luật**
 
-- Success `200`/`201`: body envelope, `data` là payload. `204` không có body.
-- Validation field: `400`, `errors[]` có `field`.
-- Lỗi nghiệp vụ: một phần tử trong `errors`, `field` null.
+- Success `200`/`201`: body là payload. `204` không có body.
+- Error: `ApiErrorResponse`. Validation thì mỗi field sai là một phần tử có `field`. Lỗi nghiệp vụ có một phần tử, `field` null.
+- Không đưa `correlationId`, `timestamp`, `path` vào body. Header `X-Correlation-Id` đã có trên mọi response.
 - Không trả stack trace.
-- OAuth controller không đi qua envelope này.
+- OAuth controller không trả `ApiErrorResponse`. Lỗi JSON của protocol dùng `OAuthErrorResponse`.
 
 **Xong khi**
 
 - [ ] Bean validation lỗi ra `VALIDATION_FAILED` và tên field.
 - [ ] Exception nghiệp vụ map đúng bảng mã lỗi.
 - [ ] Exception không bắt được ra `500` + `INTERNAL_SERVER_ERROR`, không lộ chi tiết nội bộ.
-- [ ] `correlationId` và `path` có trên error body.
+- [ ] Error body chỉ có `errors`. Response vẫn có header `X-Correlation-Id`.
 - [ ] Test handler cho 400, 404, 409, 500.
 
 ### US-0.3 Security filter và ba loại token
@@ -499,7 +572,7 @@ Luật dùng chung cho user:
 **Xong khi**
 
 - [ ] User không có `user:read` ra 403.
-- [ ] Phân trang trả `content`, `page`, `size`, `totalElements`, `totalPages` trong `data`.
+- [ ] Body phân trang là đúng object `content`, `page`, `size`, `totalElements`, `totalPages`.
 - [ ] User xóa mềm không xuất hiện và get-by-id ra 404.
 
 ### US-1.12 Tạo và sửa user
@@ -686,7 +759,7 @@ Package: `oauth`, `token`.
 
 **Luật**
 
-- `{clientId}` là public client id.
+- `{clientId}` là `oauth_clients.client_id`. Tìm theo UUID `id` thì `404`, dù dòng đó tồn tại.
 - GET không trả secret và không trả hash.
 - Patch được `clientName`, TTL access, TTL refresh. TTL > 0. Không đổi `clientType` sau khi tạo.
 - Patch `grantTypes` theo cùng luật US-2.1.
@@ -935,12 +1008,12 @@ Thứ tự: id token → userinfo → discovery → JWKS → introspect → revo
 
 **Luật**
 
-- Không envelope.
+- Body là các claim. Không bọc envelope quản trị.
 - Luôn có `sub` khi token hợp lệ và có `openid`.
 - `profile`: thêm `name` (từ `display_name`), `preferred_username`.
 - `email`: thêm `email`, `email_verified`.
 - Không có scope tương ứng thì không có claim đó, kể cả khi dữ liệu tồn tại.
-- Token `CLIENT` hoặc không có `openid`: `401` OAuth `invalid_token`.
+- Token `CLIENT`, token không có `openid`, hoặc token không còn hiệu lực: `OAuthErrorResponse` với `invalid_token`, HTTP 401.
 - Không trả claim ngoài ba nhóm trên.
 
 **Xong khi**
