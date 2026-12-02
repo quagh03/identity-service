@@ -193,9 +193,9 @@ Làm hết milestone này trước register/login. Chưa có endpoint nghiệp v
 
 **Xong khi**
 
-- [ ] Một request thử tới `GET /api/v1/users` vẫn vào `UserController`.
-- [ ] Một controller protocol trả lời tại `GET /.well-known/jwks.json`, không phải `GET /api/v1/.well-known/jwks.json`.
-- [ ] Cùng một rule cho `/oauth2/token` và `/userinfo`.
+- [x] Một request thử tới `GET /api/v1/users` vẫn vào `UserController`.
+- [x] Một controller protocol trả lời tại `GET /.well-known/jwks.json`, không phải `GET /api/v1/.well-known/jwks.json`.
+- [x] Cùng một rule cho `/oauth2/token` và `/userinfo`.
 
 ### US-0.2 Envelope, validation, exception handler
 

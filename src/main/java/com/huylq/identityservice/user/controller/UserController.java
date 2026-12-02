@@ -3,6 +3,7 @@ package com.huylq.identityservice.user.controller;
 import com.huylq.identityservice.common.enums.ErrorCode;
 import com.huylq.identityservice.common.response.ApiError;
 import com.huylq.identityservice.common.response.ApiErrorResponse;
+import com.huylq.identityservice.common.web.ManagementApi;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
+@ManagementApi
 @RequestMapping("/users")
 @Slf4j
 public class UserController {
