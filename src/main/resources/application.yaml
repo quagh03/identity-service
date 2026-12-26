@@ -2,5 +2,16 @@ spring:
   application:
     name: identity-service
 
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/identity_service_db}
+    username: ${DB_USERNAME:identity_service_user}
+    password: ${DB_PASSWORD:identity_service_password}
+    driver-class-name: org.postgresql.Driver
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
 server:
   port: 9000
