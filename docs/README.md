@@ -24,3 +24,9 @@ Start at [backlog/README.md](backlog/README.md). Stories are grouped by feature:
 | F-07 Resource servers, key rotation, and denylist | [backlog/f-07-resource-servers-key-rotation-denylist](backlog/f-07-resource-servers-key-rotation-denylist/README.md) |
 
 Planning pages: [milestones](backlog/milestones.md), [spike decisions](backlog/spikes.md).
+
+## Contributing
+
+- [Coding conventions](coding-conventions.md)
+- [Commit conventions](commit-conventions.md)
+- [Pull request template](pull-request-template.md)

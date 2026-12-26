@@ -1,0 +1,9 @@
+# <type>(<scope>): <summary>
+# Types: feat, fix, test, docs, deps, refactor, chore, security
+# Scope: us-01.2, f-02, spikes, compose, or omit
+# Summary: imperative, lowercase verb, 72 chars, no period
+#
+# Why this change exists.
+#
+# Story: US-00.0
+# Spike: SPIKE-00

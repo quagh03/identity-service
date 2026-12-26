@@ -6,5 +6,8 @@ OAuth 2.1 / OIDC Identity Provider for local microservice work.
 - Design RFC: [docs/architecture/system-design.md](docs/architecture/system-design.md)
 - Architecture and ADR log: [docs/architecture/architecture-viewer.html](docs/architecture/architecture-viewer.html)
 - Implementation backlog: [docs/backlog/README.md](docs/backlog/README.md)
+- Coding conventions: [docs/coding-conventions.md](docs/coding-conventions.md)
+- Commit conventions: [docs/commit-conventions.md](docs/commit-conventions.md)
+- Pull request template: [docs/pull-request-template.md](docs/pull-request-template.md)
 
 The Identity Service listens on port 9000. Issuer for local work: `http://localhost:9000`.
