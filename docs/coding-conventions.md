@@ -134,6 +134,8 @@ Run the suite with:
 ./gradlew test
 ```
 
+GitHub Actions runs assemble and `./gradlew test` on every pull request commit and on pushes to `develop`.
+
 ## Git and pull requests
 
 - Branch from `develop`.

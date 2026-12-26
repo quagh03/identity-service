@@ -30,3 +30,4 @@ Planning pages: [milestones](backlog/milestones.md), [spike decisions](backlog/s
 - [Coding conventions](coding-conventions.md)
 - [Commit conventions](commit-conventions.md)
 - [Pull request template](pull-request-template.md)
+- CI workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)

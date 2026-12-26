@@ -11,3 +11,7 @@ OAuth 2.1 / OIDC Identity Provider for local microservice work.
 - Pull request template: [docs/pull-request-template.md](docs/pull-request-template.md)
 
 The Identity Service listens on port 9000. Issuer for local work: `http://localhost:9000`.
+
+## CI
+
+GitHub Actions runs on every pull request commit, on pushes to `develop`, and on manual dispatch. The workflow assembles the jar, runs `./gradlew test`, and uploads the test report. Later stories that use Testcontainers need Docker; GitHub-hosted Ubuntu runners already provide it.
