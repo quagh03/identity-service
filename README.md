@@ -23,3 +23,7 @@ docker exec identity-service-redis redis-cli CONFIG GET maxmemory-policy
 ```
 
 Both containers should report healthy. Redis `maxmemory-policy` should be `noeviction`. Named volumes keep data across container recreate.
+
+## Schema and seed accounts
+
+On startup, Flyway creates the IAM tables and seeds the four local accounts from SPIKE-02. Hibernate `ddl-auto` stays `validate`, so Flyway owns the schema. Local-only seed passwords live in the Flyway comments, not in application logs.

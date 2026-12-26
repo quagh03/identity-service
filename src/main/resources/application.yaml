@@ -1,17 +1,27 @@
 spring:
   application:
     name: identity-service
-
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/identity_service_db}
     username: ${DB_USERNAME:identity_service_user}
     password: ${DB_PASSWORD:identity_service_password}
     driver-class-name: org.postgresql.Driver
-
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+security:
+  password:
+    argon2:
+      salt-length: 16
+      hash-length: 32
+      parallelism: 1
+      memory: 19456
+      iterations: 2
 
 server:
   port: 9000
