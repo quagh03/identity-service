@@ -31,6 +31,7 @@
 ## Test plan
 
 - [ ] `./gradlew test`
+- [ ] GitHub Actions CI is green
 - [ ] Story minimum test added or updated
 - [ ] Fail-closed or negative path covered when the story requires it
 

@@ -27,3 +27,7 @@ Both containers should report healthy. Redis `maxmemory-policy` should be `noevi
 ## Schema and seed accounts
 
 On startup, Flyway creates the IAM tables and seeds the four local accounts from SPIKE-02. Hibernate `ddl-auto` stays `validate`, so Flyway owns the schema. Local-only seed passwords live in the Flyway comments, not in application logs.
+
+## CI
+
+GitHub Actions runs on every pull request commit, on pushes to `develop`, and on manual dispatch. The workflow assembles the jar, runs `./gradlew test`, and uploads the test report. Later stories that use Testcontainers need Docker; GitHub-hosted Ubuntu runners already provide it.
