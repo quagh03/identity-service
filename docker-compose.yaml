@@ -1,20 +1,18 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16
     container_name: identity-service-postgres
     restart: unless-stopped
-
     environment:
       POSTGRES_DB: identity_service_db
       POSTGRES_USER: identity_service_user
       POSTGRES_PASSWORD: identity_service_password
-
     ports:
       - "5432:5432"
-
     volumes:
       - postgres_data:/var/lib/postgresql/data
-
+    networks:
+      - identity-network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U identity_service_user -d identity_service_db"]
       interval: 5s
@@ -26,20 +24,18 @@ services:
     image: redis:7
     container_name: identity-service-redis
     restart: unless-stopped
-
     command:
       - redis-server
       - --appendonly
       - "yes"
       - --maxmemory-policy
       - noeviction
-
     ports:
       - "6379:6379"
-
     volumes:
       - redis_data:/data
-
+    networks:
+      - identity-network
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -50,3 +46,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+
+networks:
+  identity-network:
+    driver: bridge
