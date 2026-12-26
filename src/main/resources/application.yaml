@@ -14,5 +14,14 @@ spring:
     hibernate:
       ddl-auto: validate
 
+security:
+  password:
+    argon2:
+      salt-length: 16
+      hash-length: 32
+      parallelism: 1
+      memory: 19456
+      iterations: 2
+
 server:
   port: 9000
