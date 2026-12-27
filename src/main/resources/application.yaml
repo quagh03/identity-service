@@ -25,3 +25,10 @@ security:
 
 server:
   port: 9000
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
