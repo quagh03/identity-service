@@ -32,6 +32,7 @@ These choices close gaps that would otherwise block implementation or leave a st
 | ID token lifetime | Spring `JwtGenerator` issues ID tokens for 30 minutes. Document 30 minutes unless you customize the generator. |
 | Key rotation overlap | Keep a retiring key in JWKS for `max(access TTL, ID token TTL) + 60s skew + JWKS cache TTL`. |
 | Account status | `JpaUserDetailsService` maps `LOCKED` and `DISABLED`. Login errors stay generic. |
+| Error messages | One message catalog. Unknown user, bad password, locked, and disabled share one login message. OAuth and OIDC errors stay in protocol form. MVC exceptions go through `web.GlobalExceptionHandler`. |
 | Scope grant | Custom code drops scopes the user cannot grant. Spring does not consult the permissions tables. |
 | Authorize request | Require `state` always. Require `nonce` when scope includes `openid`. Require `code_challenge_method=S256`. |
 | Local ports | Identity Service listens on 9000. Issuer is `http://localhost:9000`. |
@@ -197,8 +198,12 @@ com.huylq.identityservice
 ├── audit
 │   └── AuditEventService.java
 └── web
-    └── error handling, rate-limit filter
+    ├── GlobalExceptionHandler.java     // MVC / unexpected errors only
+    ├── LoginAuthenticationFailureHandler.java
+    └── rate-limit filter
 ```
+
+User-visible text lives in `src/main/resources/messages.properties`. Java code refers to message keys, not inline English strings.
 
 Put Flyway scripts in `src/main/resources/db/migration`. Put Thymeleaf or plain HTML login and consent pages in `src/main/resources/templates`. The IdP needs a real browser login page because Authorization Code is a redirect flow.
 
@@ -797,12 +802,76 @@ When denylist checks are enabled, both the gateway and Orders API query Redis an
 - Require `state` on authorize. Require `nonce` on `openid` authorize.
 - Bind authorization codes to client id and redirect URI, and consume them once. Treat code replay as a revoke of tokens issued from that code.
 - Rate-limit `/login` and `/oauth2/token`. Fail closed if Redis is down.
-- Return the same login error for unknown user, bad password, locked account, and disabled account.
+- Return the same login error for unknown user, bad password, locked account, and disabled account. Use message key `auth.login.failed`.
 - Set `HttpOnly`, `Secure` in any non-local profile, and `SameSite=Lax` on the session cookie.
 - Keep CSRF enabled on the login and consent forms.
 - Never put a refresh token in a URL.
 - Log `jti`, client id, and user id. Do not log tokens, codes, verifiers, or passwords.
 - Do not expose OpenAPI on the IdP in early milestones.
+- Keep protocol errors in OAuth or OIDC form. Do not wrap `/oauth2/token`, `/oauth2/authorize`, `/oauth2/revoke`, JWKS, or discovery failures in the application error body.
+- Do not send stack traces, SQL, password hashes, tokens, or account-status names to the client.
+
+### 5.10 Messages and global exception handling
+
+This IdP has three error channels. A single JSON envelope on every failure would break browser login and OAuth clients.
+
+| Channel | Who handles it | Client-visible shape |
+|---|---|---|
+| Form login and the application filter chain | `AuthenticationFailureHandler`, authentication entry point, access-denied handler | HTML login page or redirect. Message key `auth.login.failed` for unknown user, bad password, `LOCKED`, and `DISABLED`. |
+| Authorization Server and OIDC endpoints | Spring Authorization Server filters | OAuth / OIDC error form: `error`, `error_description`, and the matching HTTP status. |
+| MVC controllers and unexpected application errors | `web.GlobalExceptionHandler` | Browser: HTML error page or redirect using a catalog message. JSON clients: RFC 9457 `application/problem+json`. |
+
+`@ControllerAdvice` does not see exceptions thrown inside `DaoAuthenticationProvider` or other security filters. Form-login failures never reach `GlobalExceptionHandler`. US-02.3 owns the login failure handler. The global handler owns controller and unexpected MVC errors.
+
+#### Message catalog
+
+Put every user-visible string in `messages.properties`. Resolve it through Spring `MessageSource`. Do not hard-code login or error text in controllers, handlers, or templates.
+
+| Key | Text | Used when |
+|---|---|---|
+| `auth.login.failed` | `Invalid username or password.` | Unknown user, bad password, locked account, disabled account |
+| `auth.login.rate_limited` | `Too many login attempts. Try again later.` | Redis login rate limit or fail-closed Redis outage on `/login` |
+| `auth.csrf.invalid` | `The request could not be completed.` | Missing or invalid CSRF token |
+| `error.unauthorized` | `Authentication is required.` | Unauthenticated JSON request to a protected application route |
+| `error.forbidden` | `Access is denied.` | Authenticated caller lacks permission |
+| `error.not_found` | `The requested resource was not found.` | Unknown application route |
+| `error.unexpected` | `An unexpected error occurred.` | Unhandled server error |
+
+`auth.login.failed` is the only text US-02.3 may show for the four authentication failures. `auth.login.rate_limited` stays generic and does not say whether the IP or username counter tripped.
+
+Internal exceptions may carry a stable key or a short diagnostic for logs. `JpaUserDetailsService` throws `UsernameNotFoundException` with message `User not found`. That text stays inside the provider path. The login page never renders it. Logs may include the username at debug level. Logs must not include the password or hash.
+
+#### `GlobalExceptionHandler`
+
+Declare `com.huylq.identityservice.web.GlobalExceptionHandler` as `@ControllerAdvice`.
+
+It maps:
+
+- validation and bad request → 400, catalog message, no field values that contain secrets
+- unauthenticated MVC access that reaches the dispatcher → 401, `error.unauthorized`
+- access denied that reaches the dispatcher → 403, `error.forbidden`
+- missing application route → 404, `error.not_found`
+- any other exception → 500, `error.unexpected`
+
+JSON body for application errors:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "Authentication is required.",
+  "instance": "/example"
+}
+```
+
+`detail` always comes from the catalog. Do not copy `exception.getMessage()` into the response. Do not add account status, whether a username exists, or a stack trace.
+
+The handler must ignore Authorization Server endpoints. Those responses stay under Spring Authorization Server. It must not convert `UsernameNotFoundException`, `BadCredentialsException`, `LockedException`, or `DisabledException` into distinct HTTP bodies.
+
+CSRF rejection on `/login` uses `auth.csrf.invalid` and the same HTTP status for every CSRF failure. US-02.2 still requires CSRF to stay enabled.
+
+Add `GlobalExceptionHandler` when the first application MVC error path exists, no later than US-02.2. US-02.1 only throws `UsernameNotFoundException` and does not render HTTP errors.
 
 ---
 
@@ -812,7 +881,7 @@ Build in slices that you can run. Each milestone should end with a command or a 
 
 ### Milestone 1 — Skeleton, schema, form login
 
-Fill Docker Compose. Set Identity Service port 9000. Add Flyway migrations for `users`, RBAC tables, and seed users. Implement `JpaUserDetailsService` with lock and disabled mapping. Configure the application `SecurityFilterChain` with form login. Leave Authorization Server endpoints for the next milestone, or enable them with in-memory users first if you want an early protocol smoke test.
+Fill Docker Compose. Set Identity Service port 9000. Add Flyway migrations for `users`, RBAC tables, and seed users. Implement `JpaUserDetailsService` with lock and disabled mapping. Configure the application `SecurityFilterChain` with form login. Add the message catalog and `web.GlobalExceptionHandler` with the application chain. Return `auth.login.failed` for every authentication failure. Leave Authorization Server endpoints for the next milestone, or enable them with in-memory users first if you want an early protocol smoke test.
 
 **Done when:** a seeded user can log in, a locked user cannot, ten consecutive failures set `locked_until`, the session cookie is set, and you can read the Security filter TRACE log for that login.
 
