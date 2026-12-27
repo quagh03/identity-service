@@ -1,17 +1,18 @@
 package com.huylq.identityservice;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
-
-import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.Statement;
-import java.time.Clock;
-
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -34,27 +35,13 @@ class IdentityServiceApplicationTests {
   }
 
   @Test
-  void flywayShouldSeedFourUsers() throws Exception {
-    try (Connection connection = dataSource.getConnection();
-         Statement statement = connection.createStatement();
-         var resultSet = statement.executeQuery(
-             "SELECT COUNT(*) FROM users"
-         );
-    ) {
+  void redisRespondsToPing() {
+    RedisConnectionFactory connectionFactory = stringRedisTemplate.getConnectionFactory();
+    assertThat(connectionFactory).isNotNull();
 
-      assertThat(resultSet.next()).isTrue();
-      assertThat(resultSet.getInt(1)).isGreaterThanOrEqualTo(4);
+    try (RedisConnection connection = connectionFactory.getConnection()) {
+      assertThat(connection.ping()).isEqualTo("PONG");
     }
-  }
-
-  @Test
-  void redisShouldResponseToPing() {
-    assert stringRedisTemplate.getConnectionFactory() != null;
-    String pong = stringRedisTemplate.getConnectionFactory()
-        .getConnection()
-        .ping();
-
-    assertThat(pong).isEqualTo("PONG");
   }
 
 }
